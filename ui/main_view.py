@@ -1,61 +1,108 @@
+
 import customtkinter as ctk
 
+from ui.dashboard_view import DashboardView
 from ui.etudiants_view import EtudiantsView
+from ui.classes_view import ClassesView
+from ui.matieres_view import MatieresView
+from ui.notes_view import NotesView
+from ui.analyse_view import AnalyseView
+from ui.difficultes_view import DifficultesView
+from ui.rapports_view import RapportsView
+
 
 LIBELLES_ROLES = {
     "admin": "Administrateur",
     "enseignant": "Enseignant",
-    "responsable": "Responsable pédagogique",
+    "responsable": "Responsable pédagogique"
 }
-COULEUR_ACTIF = ("#3B8ED0", "#1F6AA5")
-COULEUR_INACTIF = ("gray70", "gray30")
 
 
 class MainView(ctk.CTkFrame):
-    """Menu latéral + zone de contenu qui change selon le bouton choisi."""
 
     def __init__(self, parent, app, utilisateur, on_deconnexion):
         super().__init__(parent, fg_color="transparent")
+
         self.app = app
         self.utilisateur = utilisateur
+        self.vue = None
+        self.boutons = {}
 
-        # ----- barre latérale -----
-        sidebar = ctk.CTkFrame(self, width=200, corner_radius=0)
+        sidebar = ctk.CTkFrame(self, width=210, corner_radius=0)
         sidebar.pack(side="left", fill="y")
         sidebar.pack_propagate(False)
 
-        ctk.CTkLabel(sidebar, text="Performance\nAnalyzer",
-                     font=ctk.CTkFont(size=18, weight="bold")).pack(pady=(25, 5))
-        ctk.CTkLabel(sidebar, text=f"{utilisateur.login}\n{LIBELLES_ROLES[utilisateur.role]}",
-                     text_color="gray").pack(pady=(0, 25))
+        ctk.CTkLabel(
+            sidebar,
+            text="STUDENT\nPERFORMANCE",
+            font=ctk.CTkFont(size=20, weight="bold")
+        ).pack(pady=(25, 10))
 
-        # ----- zone de contenu -----
-        self.zone = ctk.CTkFrame(self, fg_color="transparent")
-        self.zone.pack(side="left", fill="both", expand=True)
+        ctk.CTkLabel(
+            sidebar,
+            text=(
+                f"{utilisateur.login}\n"
+                f"{LIBELLES_ROLES[utilisateur.role]}"
+            ),
+            text_color="gray"
+        ).pack(pady=(0, 20))
 
-        # menu : (libellé, fonction qui construit la vue)
+        self.zone = ctk.CTkFrame(
+            self, fg_color="transparent"
+        )
+        self.zone.pack(
+            side="left", fill="both", expand=True
+        )
+
         self.menu = [
-            ("Étudiants", lambda: EtudiantsView(self.zone, app, utilisateur)),
+            ("Tableau de bord", DashboardView),
+            ("Étudiants", EtudiantsView),
+            ("Classes", ClassesView),
+            ("Matières", MatieresView),
+            ("Notes", NotesView),
+            ("Analyses", AnalyseView),
+            ("Difficultés", DifficultesView),
+            ("Rapports", RapportsView)
         ]
-        self.boutons = {}
-        for libelle, fabrique in self.menu:
+
+        for nom, vue_class in self.menu:
             bouton = ctk.CTkButton(
-                sidebar, text=libelle, anchor="w",
-                command=lambda l=libelle, f=fabrique: self.afficher(l, f),
+                sidebar,
+                text=nom,
+                anchor="w",
+                command=lambda n=nom, v=vue_class: self.afficher(n, v)
             )
-            bouton.pack(fill="x", padx=15, pady=4)
-            self.boutons[libelle] = bouton
 
-        ctk.CTkButton(sidebar, text="Déconnexion", fg_color="#c0392b", hover_color="#962d22",
-                      command=on_deconnexion).pack(side="bottom", fill="x", padx=15, pady=20)
+            bouton.pack(fill="x", padx=12, pady=4)
+            self.boutons[nom] = bouton
 
-        self.vue = None
+        ctk.CTkButton(
+            sidebar,
+            text="Déconnexion",
+            fg_color="#c0392b",
+            hover_color="#962d22",
+            command=on_deconnexion
+        ).pack(side="bottom", fill="x", padx=12, pady=20)
+
         self.afficher(*self.menu[0])
 
-    def afficher(self, libelle, fabrique):
+    def afficher(self, nom, vue_class):
         if self.vue is not None:
             self.vue.destroy()
-        for nom, bouton in self.boutons.items():
-            bouton.configure(fg_color=COULEUR_ACTIF if nom == libelle else COULEUR_INACTIF)
-        self.vue = fabrique()
-        self.vue.pack(fill="both", expand=True, padx=20, pady=20)
+
+        for titre, bouton in self.boutons.items():
+            couleur = "#1F6AA5" if titre == nom else "gray30"
+            bouton.configure(fg_color=couleur)
+
+        self.vue = vue_class(
+            self.zone,
+            self.app,
+            self.utilisateur
+        )
+
+        self.vue.pack(
+            fill="both",
+            expand=True,
+            padx=20,
+            pady=20
+        )

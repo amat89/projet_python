@@ -1,180 +1,209 @@
-import sqlite3
-from tkinter import messagebox, ttk
 
 import customtkinter as ctk
+from tkinter import messagebox
 
 from models.etudiant import Etudiant
 from utils.validators import ValidationError
 
 
 class EtudiantsView(ctk.CTkFrame):
-    """Gestion des étudiants : liste, recherche, ajout, modification, suppression."""
 
     def __init__(self, parent, app, utilisateur):
         super().__init__(parent, fg_color="transparent")
-        self.service = app.etudiants
-        self.classes = app.classes.lister()
-        self.noms_classes = {c.id: c.nom for c in self.classes}
-        self.ids_classes = {c.nom: c.id for c in self.classes}
-        self.peut_modifier = utilisateur.role == "admin"
+
+        self.app = app
+        self.utilisateur = utilisateur
         self.selection_id = None
 
-        ctk.CTkLabel(self, text="Gestion des étudiants",
-                     font=ctk.CTkFont(size=22, weight="bold")).pack(anchor="w")
+        ctk.CTkLabel(
+            self,
+            text="Gestion des étudiants",
+            font=ctk.CTkFont(size=25, weight="bold")
+        ).pack(anchor="w", pady=15)
 
-        self._construire_recherche()
-        self._construire_tableau()
-        if self.peut_modifier:
-            self._construire_formulaire()
-        else:
-            ctk.CTkLabel(self, text="Lecture seule : seul l'administrateur peut modifier les étudiants.",
-                         text_color="gray").pack(anchor="w", pady=(10, 0))
-        self.charger()
-
-    # ---------- construction de l'écran ----------
-    def _construire_recherche(self):
-        barre = ctk.CTkFrame(self, fg_color="transparent")
-        barre.pack(fill="x", pady=(12, 8))
-        self.entry_recherche = ctk.CTkEntry(
-            barre, placeholder_text="Rechercher par identifiant ou nom...", width=320)
-        self.entry_recherche.pack(side="left")
-        self.entry_recherche.bind("<Return>", lambda e: self.rechercher())
-        ctk.CTkButton(barre, text="Rechercher", width=100,
-                      command=self.rechercher).pack(side="left", padx=8)
-        ctk.CTkButton(barre, text="Tout afficher", width=100, fg_color="gray50",
-                      command=self.afficher_tout).pack(side="left")
-
-    def _construire_tableau(self):
-        style = ttk.Style()
-        style.theme_use("clam")
-        style.configure("Treeview", rowheight=26, font=("Segoe UI", 10),
-                        background="white", fieldbackground="white")
-        style.configure("Treeview.Heading", font=("Segoe UI", 10, "bold"), background="#dfe6ee")
-
-        cadre = ctk.CTkFrame(self)
-        cadre.pack(fill="both", expand=True)
-
-        colonnes = ("id", "nom", "prenom", "email", "classe")
-        titres = {"id": "ID", "nom": "Nom", "prenom": "Prénom", "email": "E-mail", "classe": "Classe"}
-        largeurs = {"id": 50, "nom": 140, "prenom": 140, "email": 260, "classe": 90}
-
-        self.tableau = ttk.Treeview(cadre, columns=colonnes, show="headings",
-                                    height=10, selectmode="browse")
-        for col in colonnes:
-            self.tableau.heading(col, text=titres[col])
-            self.tableau.column(col, width=largeurs[col], anchor="w")
-
-        defilement = ttk.Scrollbar(cadre, orient="vertical", command=self.tableau.yview)
-        self.tableau.configure(yscrollcommand=defilement.set)
-        defilement.pack(side="right", fill="y", pady=8, padx=(0, 8))
-        self.tableau.pack(side="left", fill="both", expand=True, padx=(8, 0), pady=8)
-        self.tableau.bind("<<TreeviewSelect>>", self.on_selection)
-
-    def _construire_formulaire(self):
         formulaire = ctk.CTkFrame(self)
-        formulaire.pack(fill="x", pady=(12, 0))
+        formulaire.pack(fill="x", pady=10)
 
-        self.entry_nom = ctk.CTkEntry(formulaire, placeholder_text="Nom", width=150)
-        self.entry_prenom = ctk.CTkEntry(formulaire, placeholder_text="Prénom", width=150)
-        self.entry_email = ctk.CTkEntry(formulaire, placeholder_text="E-mail", width=230)
-        self.combo_classe = ctk.CTkComboBox(formulaire, values=list(self.ids_classes) or [""],
-                                            width=110, state="readonly")
-        for i, champ in enumerate((self.entry_nom, self.entry_prenom, self.entry_email, self.combo_classe)):
-            champ.grid(row=0, column=i, padx=8, pady=(12, 6))
+        self.nom = ctk.CTkEntry(
+            formulaire, placeholder_text="Nom"
+        )
+        self.nom.grid(row=0, column=0, padx=8, pady=10)
 
-        boutons = ctk.CTkFrame(formulaire, fg_color="transparent")
-        boutons.grid(row=1, column=0, columnspan=4, sticky="w", padx=8, pady=(0, 12))
-        ctk.CTkButton(boutons, text="Ajouter", width=100, command=self.ajouter).pack(side="left", padx=(0, 8))
-        ctk.CTkButton(boutons, text="Modifier", width=100, command=self.modifier).pack(side="left", padx=(0, 8))
-        ctk.CTkButton(boutons, text="Supprimer", width=100, fg_color="#c0392b", hover_color="#962d22",
-                      command=self.supprimer).pack(side="left", padx=(0, 8))
-        ctk.CTkButton(boutons, text="Vider", width=100, fg_color="gray50",
-                      command=self.vider_formulaire).pack(side="left")
+        self.prenom = ctk.CTkEntry(
+            formulaire, placeholder_text="Prénom"
+        )
+        self.prenom.grid(row=0, column=1, padx=8, pady=10)
 
-    # ---------- affichage des données ----------
-    def charger(self, etudiants=None):
-        if etudiants is None:
-            etudiants = self.service.lister()
-        self.tableau.delete(*self.tableau.get_children())
-        for e in etudiants:
-            self.tableau.insert("", "end", iid=str(e.id), values=(
-                e.id, e.nom, e.prenom, e.email or "", self.noms_classes.get(e.classe_id, "")))
-        self.vider_formulaire()
+        self.email = ctk.CTkEntry(
+            formulaire, placeholder_text="Email"
+        )
+        self.email.grid(row=0, column=2, padx=8, pady=10)
 
-    def afficher_tout(self):
-        self.entry_recherche.delete(0, "end")
-        self.charger()
+        classes = self.app.classes.lister()
 
-    def rechercher(self):
-        texte = self.entry_recherche.get().strip()
-        self.charger(self.service.rechercher(texte) if texte else None)
+        self.classe_map = {
+            c.nom: c.id for c in classes
+        }
 
-    # ---------- formulaire ----------
-    def vider_formulaire(self):
+        self.classe = ctk.CTkOptionMenu(
+            formulaire,
+            values=list(self.classe_map.keys()) or ["Aucune classe"]
+        )
+        self.classe.grid(row=0, column=3, padx=8, pady=10)
+
+        ctk.CTkButton(
+            formulaire,
+            text="Ajouter",
+            command=self.ajouter
+        ).grid(row=1, column=0, padx=8, pady=10)
+
+        ctk.CTkButton(
+            formulaire,
+            text="Modifier",
+            command=self.modifier
+        ).grid(row=1, column=1, padx=8, pady=10)
+
+        ctk.CTkButton(
+            formulaire,
+            text="Supprimer",
+            fg_color="#c0392b",
+            command=self.supprimer
+        ).grid(row=1, column=2, padx=8, pady=10)
+
+        self.recherche = ctk.CTkEntry(
+            self, placeholder_text="Rechercher un étudiant..."
+        )
+        self.recherche.pack(fill="x", pady=10)
+
+        ctk.CTkButton(
+            self,
+            text="Rechercher",
+            command=self.chercher
+        ).pack(anchor="e")
+
+        self.liste = ctk.CTkScrollableFrame(
+            self, label_text="Liste des étudiants"
+        )
+        self.liste.pack(fill="both", expand=True, pady=10)
+
+        self.actualiser()
+
+    def actualiser(self):
+        for widget in self.liste.winfo_children():
+            widget.destroy()
+
         self.selection_id = None
-        if self.tableau.selection():
-            self.tableau.selection_remove(self.tableau.selection())
-        if not self.peut_modifier:
-            return
-        for champ in (self.entry_nom, self.entry_prenom, self.entry_email):
-            champ.delete(0, "end")
-        if self.classes:
-            self.combo_classe.set(self.classes[0].nom)
 
-    def on_selection(self, _evenement=None):
-        selection = self.tableau.selection()
-        if not selection or not self.peut_modifier:
-            return
-        valeurs = [str(v) for v in self.tableau.item(selection[0], "values")]
-        self.selection_id = int(valeurs[0])
-        for champ, valeur in ((self.entry_nom, valeurs[1]), (self.entry_prenom, valeurs[2]),
-                              (self.entry_email, valeurs[3])):
-            champ.delete(0, "end")
-            champ.insert(0, valeur)
-        if valeurs[4] in self.ids_classes:
-            self.combo_classe.set(valeurs[4])
+        for etudiant in self.app.etudiants.lister():
+            ligne = ctk.CTkFrame(self.liste)
+            ligne.pack(fill="x", pady=3, padx=5)
 
-    def _lire_formulaire(self):
-        classe_id = self.ids_classes.get(self.combo_classe.get())
+            texte = (
+                f"ID: {etudiant.id} | "
+                f"{etudiant.nom_complet()} | "
+                f"{etudiant.email or 'Sans email'}"
+            )
+
+            ctk.CTkLabel(
+                ligne, text=texte
+            ).pack(side="left", padx=10, pady=8)
+
+            ctk.CTkButton(
+                ligne,
+                text="Sélectionner",
+                width=100,
+                command=lambda e=etudiant: self.selectionner(e)
+            ).pack(side="right", padx=5)
+
+    def selectionner(self, etudiant):
+        self.selection_id = etudiant.id
+
+        self.nom.delete(0, "end")
+        self.nom.insert(0, etudiant.nom)
+
+        self.prenom.delete(0, "end")
+        self.prenom.insert(0, etudiant.prenom)
+
+        self.email.delete(0, "end")
+        self.email.insert(0, etudiant.email or "")
+
+        for nom, identifiant in self.classe_map.items():
+            if identifiant == etudiant.classe_id:
+                self.classe.set(nom)
+                break
+
+    def lire_formulaire(self):
+        if not self.classe_map:
+            raise ValidationError("Ajoutez d'abord une classe.")
+
+        nom_classe = self.classe.get()
+        classe_id = self.classe_map.get(nom_classe)
+
         if classe_id is None:
-            raise ValidationError("Veuillez choisir une classe.")
-        email = self.entry_email.get().strip() or None
-        return Etudiant(self.entry_nom.get(), self.entry_prenom.get(),
-                        classe_id, email, self.selection_id)
+            raise ValidationError("Classe invalide.")
 
-    # ---------- actions ----------
+        return Etudiant(
+            nom=self.nom.get(),
+            prenom=self.prenom.get(),
+            email=self.email.get().strip() or None,
+            classe_id=classe_id,
+            id=self.selection_id
+        )
+
     def ajouter(self):
         try:
-            etudiant = self._lire_formulaire()
+            etudiant = self.lire_formulaire()
             etudiant.id = None
-            self.service.ajouter(etudiant)
-        except ValidationError as erreur:
-            messagebox.showwarning("Données invalides", str(erreur))
-            return
-        except sqlite3.IntegrityError:
-            messagebox.showerror("Erreur", "Cette adresse e-mail est déjà utilisée.")
-            return
-        self.charger()
+            self.app.etudiants.ajouter(etudiant)
+            messagebox.showinfo("Succès", "Étudiant ajouté.")
+            self.actualiser()
+        except Exception as e:
+            messagebox.showerror("Erreur", str(e))
 
     def modifier(self):
-        if self.selection_id is None:
-            messagebox.showinfo("Modification", "Sélectionnez d'abord un étudiant dans le tableau.")
+        if not self.selection_id:
+            messagebox.showwarning(
+                "Attention", "Sélectionnez un étudiant."
+            )
             return
+
         try:
-            self.service.modifier(self._lire_formulaire())
-        except ValidationError as erreur:
-            messagebox.showwarning("Données invalides", str(erreur))
-            return
-        except sqlite3.IntegrityError:
-            messagebox.showerror("Erreur", "Cette adresse e-mail est déjà utilisée.")
-            return
-        self.charger()
+            etudiant = self.lire_formulaire()
+            self.app.etudiants.modifier(etudiant)
+            messagebox.showinfo("Succès", "Étudiant modifié.")
+            self.actualiser()
+        except Exception as e:
+            messagebox.showerror("Erreur", str(e))
 
     def supprimer(self):
-        if self.selection_id is None:
-            messagebox.showinfo("Suppression", "Sélectionnez d'abord un étudiant dans le tableau.")
+        if not self.selection_id:
+            messagebox.showwarning(
+                "Attention", "Sélectionnez un étudiant."
+            )
             return
-        if messagebox.askyesno("Confirmation",
-                               "Supprimer cet étudiant ? Toutes ses notes seront aussi supprimées."):
-            self.service.supprimer(self.selection_id)
-            self.charger()
+
+        if messagebox.askyesno(
+            "Confirmation", "Supprimer cet étudiant ?"
+        ):
+            try:
+                self.app.etudiants.supprimer(self.selection_id)
+                messagebox.showinfo("Succès", "Étudiant supprimé.")
+                self.actualiser()
+            except Exception as e:
+                messagebox.showerror("Erreur", str(e))
+
+    def chercher(self):
+        texte = self.recherche.get().strip()
+
+        for widget in self.liste.winfo_children():
+            widget.destroy()
+
+        resultats = self.app.etudiants.rechercher(texte)
+
+        for etudiant in resultats:
+            ctk.CTkButton(
+                self.liste,
+                text=f"{etudiant.id} - {etudiant.nom_complet()}",
+                command=lambda e=etudiant: self.selectionner(e)
+            ).pack(fill="x", pady=3)
+
